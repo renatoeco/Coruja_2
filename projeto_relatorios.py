@@ -3070,7 +3070,7 @@ def _secao_beneficiarios(relatorio, est, fonte, fonte_b):
     m, h, nb = dados.get("mulheres", {}), dados.get("homens", {}), dados.get("nao_binarios", {})
 
     linhas_faixa = [
-        ("Jovens (até 24 anos)", m.get("jovens", 0), h.get("jovens", 0), nb.get("jovens", 0)),
+        ("Jovens (até 29 anos)", m.get("jovens", 0), h.get("jovens", 0), nb.get("jovens", 0)),
         ("Adultos", m.get("adultas", 0), h.get("adultos", 0), nb.get("adultos", 0)),
         ("Idosos (60+ anos)", m.get("idosas", 0), h.get("idosos", 0), nb.get("idosos", 0)),
     ]
@@ -5979,7 +5979,7 @@ if step_selecionado == "Beneficiários":
 
         with col_m:
             st.session_state[key_benef_quant]["mulheres"]["jovens"] = st.number_input(
-                "Mulheres – Jovens (até 24 anos)",
+                "Mulheres – Jovens (até 29 anos)",
                 min_value=0,
                 step=1,
                 value=st.session_state[key_benef_quant]["mulheres"]["jovens"],
@@ -5988,7 +5988,7 @@ if step_selecionado == "Beneficiários":
 
         with col_h:
             st.session_state[key_benef_quant]["homens"]["jovens"] = st.number_input(
-                "Homens – Jovens (até 24 anos)",
+                "Homens – Jovens (até 29 anos)",
                 min_value=0,
                 step=1,
                 value=st.session_state[key_benef_quant]["homens"]["jovens"],
@@ -5997,7 +5997,7 @@ if step_selecionado == "Beneficiários":
 
         with col_nb:
             st.session_state[key_benef_quant]["nao_binarios"]["jovens"] = st.number_input(
-                "Outro gênero – Jovens (até 24 anos)",
+                "Outro gênero – Jovens (até 29 anos)",
                 min_value=0,
                 step=1,
                 value=st.session_state[key_benef_quant]["nao_binarios"]["jovens"],
