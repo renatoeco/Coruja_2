@@ -965,6 +965,91 @@ with aba_cadastro:
 
     st.write('')
 
+    # -------------------------------------------------------------------------------
+    # SEÇÃO — OBSERVAÇÕES SOBRE AS LOCALIDADES
+    # -------------------------------------------------------------------------------
+
+    observacoes_regioes = locais.get("observacoes_regioes", "") or ""
+
+    # Controla se a seção está em modo de visualização ou de edição
+    if "editando_observacoes_regioes" not in st.session_state:
+        st.session_state.editando_observacoes_regioes = False
+
+    with st.container(border=True):
+
+        col_botao, col_titulo = st.columns([1, 60])
+
+        with col_botao:
+            # O botão de editar só aparece no modo de visualização
+            if not st.session_state.editando_observacoes_regioes:
+                if st.button(
+                    "",
+                    icon=":material/edit:",
+                    key="editar_observacoes_regioes",
+                    type="tertiary"
+                ):
+                    st.session_state.editando_observacoes_regioes = True
+                    st.rerun()
+
+        with col_titulo:
+            st.markdown("#### Observações")
+
+            # ---------------------------------------------
+            # MODO DE EDIÇÃO
+            # ---------------------------------------------
+            if st.session_state.editando_observacoes_regioes:
+
+                texto_observacoes = st.text_area(
+                    "Observações sobre as localidades",
+                    value=observacoes_regioes,
+                    height=150,
+                    placeholder="Escreva aqui observações sobre as localidades do projeto",
+                    label_visibility="collapsed",
+                    key="text_area_observacoes_regioes"
+                )
+                with st.container(horizontal=True, horizontal_alignment="left"):
+
+                    
+                    if st.button(
+                        "Salvar",
+                        icon=":material/save:",
+                        type="primary",
+                        key="salvar_observacoes_regioes"
+                    ):
+                        col_projetos.update_one(
+                            {"_id": id_projeto_atual},
+                            {
+                                "$set": {
+                                    "locais.observacoes_regioes": texto_observacoes.strip()
+                                }
+                            }
+                        )
+
+                        st.session_state.editando_observacoes_regioes = False
+                        st.success("Observações salvas com sucesso!", icon=":material/check:")
+                        time.sleep(2)
+                        st.rerun()
+
+                    
+                    if st.button(
+                        "Cancelar",
+                        type="secondary",
+                        key="cancelar_observacoes_regioes"
+                    ):
+                        st.session_state.editando_observacoes_regioes = False
+                        st.rerun()
+
+            # ---------------------------------------------
+            # MODO DE VISUALIZAÇÃO (padrão)
+            # ---------------------------------------------
+            else:
+                if observacoes_regioes.strip():
+                    # Preserva as quebras de linha no markdown
+                    st.markdown(observacoes_regioes.replace("\n", "  \n"))
+                else:
+                    st.caption("Nenhuma observação cadastrada para este projeto.")
+
+    st.write('')
 
     col1, col2 = st.columns(2)
 
