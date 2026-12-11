@@ -2785,6 +2785,34 @@ def _linha(est, label, valor):
     return Paragraph(f"<b>{escape(label)}:</b> {_txt(valor)}", est["texto"])
 
 
+# Margens do PDF (usadas no SimpleDocTemplate e no cálculo de larguras)
+PDF_MARGEM_LATERAL = 1.5 * cm
+PDF_MARGEM_TOPO = 2.8 * cm
+PDF_MARGEM_BASE = 2.0 * cm
+
+# Largura útil do frame: página - margens - padding interno do frame (6 pt de cada lado)
+PDF_LARGURA_UTIL = A4[0] - 2 * PDF_MARGEM_LATERAL - 12
+
+
+def _colunas(celulas, n_colunas=None):
+    """
+    Coloca Paragraphs lado a lado, em colunas de mesma largura,
+    sem bordas nem recuo (para parecer texto corrido).
+    """
+    n = n_colunas or len(celulas)
+    celulas = list(celulas) + [""] * (n - len(celulas))
+
+    tabela = Table([celulas], colWidths=[PDF_LARGURA_UTIL / n] * n, hAlign="LEFT")
+    tabela.setStyle(TableStyle([
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 0),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 8),
+        ("TOPPADDING", (0, 0), (-1, -1), 0),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
+    ]))
+    return tabela
+
+
 # ------------------------------------------------------------------------------------------
 # SEÇÃO: ATIVIDADES
 # ------------------------------------------------------------------------------------------
@@ -2816,8 +2844,12 @@ def _secao_atividades(projeto, numero, est):
                     f"{_txt(relato.get('relato'))}",
                     est["texto"]
                 ))
-                f.append(_linha(est, "Data de início", relato.get("data_inicio")))
-                f.append(_linha(est, "Data de fim", relato.get("data_fim")))
+                # Data de início e Data de fim lado a lado
+                f.append(_colunas([
+                    Paragraph(f"<b>Data de início:</b> {_txt(relato.get('data_inicio'))}", est["celula"]),
+                    Paragraph(f"<b>Data de fim:</b> {_txt(relato.get('data_fim'))}", est["celula"]),
+                ], n_colunas=3))
+                f.append(Spacer(1, 4))
 
                 if relato.get("porc_ativ_relato") is not None:
                     f.append(_linha(
@@ -2913,26 +2945,29 @@ def _secao_despesas(projeto, numero, est):
         if not despesas_bloco:
             continue
 
-        f.append(Paragraph(titulo, est["subtitulo"]))
+        # Nível 1: tipo de despesa (Orçamento / Contrapartidas)
+        f.append(Paragraph(titulo, est["desp_tipo"]))
         total_bloco = 0
 
         for nome_categoria, despesas in despesas_bloco.items():
 
-            f.append(Paragraph(f"<b>Categoria:</b> {_txt(nome_categoria)}", est["texto"]))
+            # Nível 2: categoria
+            f.append(Paragraph(_txt(nome_categoria), est["desp_categoria"]))
 
             for nome_despesa, lancamentos in despesas.items():
 
-                # Nome da despesa com mais espaço até os lançamentos
-                f.append(Paragraph(f"Despesa: {_txt(nome_despesa)}", est["titulo_item"]))
+                # Nível 3: nome da despesa
+                f.append(Paragraph(_txt(nome_despesa), est["desp_nome"]))
 
                 for lanc in lancamentos:
 
                     total_bloco += lanc.get("valor_despesa", 0) or 0
 
+                    # Nível 4: lançamentos
                     f.append(Paragraph(
                         f"<b>{_txt(lanc.get('id_lanc_despesa', '').upper())}:</b> "
                         f"{_txt(lanc.get('descricao_despesa'))}",
-                        est["item"]
+                        est["desp_item"]
                     ))
 
                     detalhes = [("Data", lanc.get("data_despesa"))]
@@ -2943,23 +2978,26 @@ def _secao_despesas(projeto, numero, est):
                     detalhes.append((f"Valor ({SIMBOLO_MOEDA})", _valor_br(lanc.get("valor_despesa"))))
 
                     for label, valor in detalhes:
-                        f.append(Paragraph(f"<b>{label}:</b> {_txt(valor)}", est["item"]))
+                        f.append(Paragraph(f"<b>{label}:</b> {_txt(valor)}", est["desp_item"]))
 
                     if lanc.get("anexos"):
-                        f.append(Paragraph("<b>Anexos:</b>", est["item"]))
+                        f.append(Paragraph("<b>Anexos:</b>", est["desp_item_rotulo"]))
                         for a in lanc["anexos"]:
                             nome = a.get("nome_arquivo", "arquivo")
                             item = (
                                 _link(nome, gerar_link_drive(a["id_arquivo"]))
                                 if a.get("id_arquivo") else escape(nome)
                             )
-                            f.append(Paragraph(f"• {item}", est["item2"]))
+                            f.append(Paragraph(f"• {item}", est["desp_item2"]))
                         f.append(Spacer(1, 8))   # espaço após a lista de anexos
 
-                    # Separação entre lançamentos
+                    # Separação entre lançamentos (mesma das atividades)
                     f.append(Spacer(1, 14))
 
-        f.append(Paragraph(f"<b>Total {titulo.lower()}:</b> {formatar_moeda(total_bloco)}", est["texto"]))
+        f.append(Paragraph(
+            f"<b>Total {titulo.lower()}:</b> {formatar_moeda(total_bloco)}",
+            est["desp_total"]
+        ))
         f.append(Spacer(1, 10))
 
     return f
@@ -2983,10 +3021,8 @@ def _secao_indicadores(projeto, edital, numero, est):
         f.append(Paragraph("Nenhum indicador cadastrado neste projeto.", est["texto"]))
         return f
 
-    # Largura útil real do frame: página - margens (2,5 cm de cada lado)
-    # - padding interno do frame (6 pt de cada lado)
-    largura_util = A4[0] - 5 * cm - 12
-    largura_col = largura_util / 3
+    # Largura útil real do frame (acompanha as margens do PDF)
+    largura_col = PDF_LARGURA_UTIL / 3
 
     for indicador in indicadores:
 
@@ -3070,7 +3106,7 @@ def _secao_beneficiarios(relatorio, est, fonte, fonte_b):
     m, h, nb = dados.get("mulheres", {}), dados.get("homens", {}), dados.get("nao_binarios", {})
 
     linhas_faixa = [
-        ("Jovens (até 24 anos)", m.get("jovens", 0), h.get("jovens", 0), nb.get("jovens", 0)),
+        ("Jovens (até 29 anos)", m.get("jovens", 0), h.get("jovens", 0), nb.get("jovens", 0)),
         ("Adultos", m.get("adultas", 0), h.get("adultos", 0), nb.get("adultos", 0)),
         ("Idosos (60+ anos)", m.get("idosas", 0), h.get("idosos", 0), nb.get("idosos", 0)),
     ]
@@ -3187,10 +3223,10 @@ def gerar_relatorio_atividades_pdf(projeto, relatorio):
     est = {
         "titulo": ParagraphStyle("titulo", fontName=fonte_b, fontSize=14, leading=18,
                                     alignment=TA_CENTER, spaceAfter=30),
-        "secao": ParagraphStyle("secao", fontName=fonte_b, fontSize=14, leading=18, spaceAfter=12),
-        "subtitulo": ParagraphStyle("subtitulo", fontName=fonte_b, fontSize=12, leading=15,
+        "secao": ParagraphStyle("secao", keepWithNext=1, fontName=fonte_b, fontSize=14, leading=18, spaceAfter=12),
+        "subtitulo": ParagraphStyle("subtitulo", keepWithNext=1, fontName=fonte_b, fontSize=12, leading=15,
                                     spaceBefore=8, spaceAfter=8),
-        "titulo_item": ParagraphStyle("titulo_item", fontName=fonte_b, fontSize=12, leading=15,
+        "titulo_item": ParagraphStyle("titulo_item", keepWithNext=1, fontName=fonte_b, fontSize=12, leading=15,
                                     spaceBefore=10, spaceAfter=14,
                                     textColor=colors.HexColor("#6AA84F")),
         "texto": ParagraphStyle("texto", fontName=fonte, fontSize=12, leading=15,
@@ -3200,6 +3236,25 @@ def gerar_relatorio_atividades_pdf(projeto, relatorio):
         "item2": ParagraphStyle("item2", fontName=fonte, fontSize=12, leading=15,
                                     leftIndent=28, spaceAfter=3),
         "celula": ParagraphStyle("celula", fontName=fonte, fontSize=12, leading=15),
+
+        # ---- Hierarquia das despesas (tipo > categoria > despesa > lançamento) ----
+        "desp_tipo": ParagraphStyle("desp_tipo", keepWithNext=1, fontName=fonte_b, fontSize=13, leading=17,
+                                    spaceBefore=18, spaceAfter=10,
+                                    textColor=colors.HexColor("#333333")),
+        "desp_categoria": ParagraphStyle("desp_categoria", keepWithNext=1, fontName=fonte_b, fontSize=12, leading=15,
+                                    spaceBefore=14, spaceAfter=8, leftIndent=8,
+                                    textColor=colors.HexColor("#4A4A4A")),
+        "desp_nome": ParagraphStyle("desp_nome", keepWithNext=1, fontName=fonte_b, fontSize=11, leading=14,
+                                    spaceBefore=10, spaceAfter=14, leftIndent=16,
+                                    textColor=colors.HexColor("#6AA84F")),
+        "desp_item": ParagraphStyle("desp_item", fontName=fonte, fontSize=10, leading=13,
+                                    leftIndent=24, spaceAfter=3),
+        "desp_item_rotulo": ParagraphStyle("desp_item_rotulo", fontName=fonte, fontSize=10, leading=13,
+                                    leftIndent=24, spaceAfter=3, keepWithNext=1),
+        "desp_item2": ParagraphStyle("desp_item2", fontName=fonte, fontSize=10, leading=13,
+                                    leftIndent=36, spaceAfter=3),
+        "desp_total": ParagraphStyle("desp_total", fontName=fonte, fontSize=12, leading=15,
+                                    spaceBefore=8, spaceAfter=4),
     }
 
     # --------------------------------------------------------------
@@ -3214,15 +3269,22 @@ def gerar_relatorio_atividades_pdf(projeto, relatorio):
             iw, ih = img.getSize()
             largura = 2 * inch
             altura = largura * ih / iw
+
+            # Garante que a logo caiba na margem superior (mais estreita agora)
+            altura_max = PDF_MARGEM_TOPO - 0.8 * cm - 0.3 * cm
+            if altura > altura_max:
+                altura = altura_max
+                largura = altura * iw / ih
+
             canvas.drawImage(
                 img,
                 (A4[0] - largura) / 2,
-                A4[1] - 1.2 * cm - altura,
+                A4[1] - 0.8 * cm - altura,
                 width=largura, height=altura, mask="auto"
             )
 
         canvas.setFont(fonte, 9)
-        canvas.drawCentredString(A4[0] / 2, 1.2 * cm, f"Página {doc.page}")
+        canvas.drawCentredString(A4[0] / 2, 0.9 * cm, f"Página {doc.page}")
         canvas.restoreState()
 
     buffer = BytesIO()
@@ -3230,16 +3292,15 @@ def gerar_relatorio_atividades_pdf(projeto, relatorio):
     doc = SimpleDocTemplate(
         buffer,
         pagesize=A4,
-        leftMargin=2.5 * cm, rightMargin=2.5 * cm,
-        topMargin=3.5 * cm, bottomMargin=3.5 * cm,
-        title=f"Relatório de Atividades {numero}",
+        leftMargin=PDF_MARGEM_LATERAL, rightMargin=PDF_MARGEM_LATERAL,
+        topMargin=PDF_MARGEM_TOPO, bottomMargin=PDF_MARGEM_BASE,
+        title=f"Relatório {numero}",
     )
 
-    story = [Paragraph("Relatório de Atividades", est["titulo"])]
+    story = [Paragraph(f"Relatório {numero}", est["titulo"])]
 
-    # Informações do projeto (mesmo padrão do docx)
+    # Informações do projeto (o número já aparece no título)
     story.append(_linha(est, "Projeto", f"{projeto.get('codigo', '')} - {projeto.get('sigla', '')}"))
-    story.append(_linha(est, "Relatório", numero))
     if relatorio.get("data_aprovacao"):
         story.append(_linha(est, "Data da aprovação", relatorio["data_aprovacao"]))
     if relatorio.get("aprovado_por"):
@@ -3267,7 +3328,8 @@ def gerar_relatorio_atividades_pdf(projeto, relatorio):
 
 
 def nome_arquivo_relatorio_atividades(projeto, numero):
-    """relatorio_de_atividades_<numero>_<sigla_organizacao>.pdf"""
+    """Relatório_<numero>_<codigo_projeto>_<sigla_organizacao>.pdf
+    (ex.: "Relatório_1_ECOS-001_ABC.pdf")"""
 
     org = col_organizacoes.find_one(
         {"_id": projeto.get("id_organizacao")},
@@ -3275,9 +3337,15 @@ def nome_arquivo_relatorio_atividades(projeto, numero):
     ) or {}
 
     sigla = org.get("sigla_organizacao") or org.get("sigla") or projeto.get("sigla", "")
-    sigla = re.sub(r"[^\w\-]+", "_", str(sigla)).strip("_")
+    codigo = projeto.get("codigo", "")
 
-    return f"relatorio_de_atividades_{numero}_{sigla}.pdf"
+    # Remove caracteres inválidos em nomes de arquivo (mantém letras, números, "-" e "_")
+    def limpar(texto):
+        return re.sub(r"[^\w\-]+", "_", str(texto)).strip("_")
+
+    partes = [f"Relatório_{numero}", limpar(codigo), limpar(sigla)]
+
+    return "_".join(p for p in partes if p) + ".pdf"
 
 
 ###########################################################################################################
@@ -5979,7 +6047,7 @@ if step_selecionado == "Beneficiários":
 
         with col_m:
             st.session_state[key_benef_quant]["mulheres"]["jovens"] = st.number_input(
-                "Mulheres – Jovens (até 24 anos)",
+                "Mulheres – Jovens (até 29 anos)",
                 min_value=0,
                 step=1,
                 value=st.session_state[key_benef_quant]["mulheres"]["jovens"],
@@ -5988,7 +6056,7 @@ if step_selecionado == "Beneficiários":
 
         with col_h:
             st.session_state[key_benef_quant]["homens"]["jovens"] = st.number_input(
-                "Homens – Jovens (até 24 anos)",
+                "Homens – Jovens (até 29 anos)",
                 min_value=0,
                 step=1,
                 value=st.session_state[key_benef_quant]["homens"]["jovens"],
@@ -5997,7 +6065,7 @@ if step_selecionado == "Beneficiários":
 
         with col_nb:
             st.session_state[key_benef_quant]["nao_binarios"]["jovens"] = st.number_input(
-                "Outro gênero – Jovens (até 24 anos)",
+                "Outro gênero – Jovens (até 29 anos)",
                 min_value=0,
                 step=1,
                 value=st.session_state[key_benef_quant]["nao_binarios"]["jovens"],
